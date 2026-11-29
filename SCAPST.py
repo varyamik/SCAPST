@@ -4,7 +4,7 @@ import requests
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.patches import Circle
+from matplotlib.patches import Circle, Ellipse
 from astroquery.gaia import Gaia
 from astroquery.vizier import Vizier
 from astroquery.utils.tap.core import TapPlus
@@ -315,70 +315,6 @@ def fetch_dias_clusters():
         st.error(f"Error loading Dias clusters: {e}")
     return None
 
-# @st.cache_data(show_spinner=True)
-# def fetch_gaia_data_adql(table_name, 
-#                          l_center, b_center, 
-#                          pmra_min, pmra_max, 
-#                          pmdec_min, pmdec_max, 
-#                          plx_min, plx_max, 
-#                          radius_am, mag_limit, max_rows):
-    
-#     if max_rows == "Unlimited (it will take loooong...)":
-#         top_str = "" 
-#         st.warning(f"You chose \"Unlimited\". High risk of server timeout (Error 500) for dense sky regions.")
-#     else:
-#         top_str = f"TOP {max_rows}"
-        
-#     r_deg = radius_am * 3 / 60.0
-#     query = f"""
-#     SELECT TOP {max_rows} 
-#     source_id, ra, ra_error, dec, dec_error, l, b, 
-#     parallax, parallax_error, pmra, pmra_error, pmdec, pmdec_error, 
-#     phot_g_mean_mag, phot_bp_mean_mag, phot_rp_mean_mag, bp_rp
-#     FROM {table_name}
-#     WHERE l BETWEEN {l_center-r_deg} and {l_center+r_deg} AND b BETWEEN {b_center-r_deg} and {b_center+r_deg}
-#     AND pmra BETWEEN {pmra_min} and {pmra_max} AND pmdec BETWEEN {pmdec_min} and {pmdec_max}
-#     AND parallax BETWEEN {plx_min} and {plx_max}
-#     AND phot_g_mean_mag <= {mag_limit}
-#     """
-#     # Создаем виджет прогресс-бара внутри функции
-#     progress_bar = st.progress(0, text="Initializing query...")
-    
-#     try:
-#         if max_rows == "Unlimited (it will take loooong...)":
-#             Gaia.ROW_LIMIT = -1
-#         else:
-#             Gaia.ROW_LIMIT = int(max_rows)
-
-#         # Шаг 1: Отправка асинхронной задачи на сервер Gaia
-#         progress_bar.progress(25, text="Sending query to Gaia archive...")
-#         job = Gaia.launch_job_async(query, dump_to_file=False)
-        
-#         # Шаг 2: Получение и скачивание результатов
-#         progress_bar.progress(60, text="Downloading dataset from server...")
-#         r = job.get_results()
-        
-#         # Шаг 3: Конвертация в Pandas DataFrame
-#         progress_bar.progress(85, text="Processing data into DataFrame...")
-#         df = r.to_pandas()
-
-#         if 'bp_rp' not in df.columns or df['bp_rp'].isna().all():
-#             if 'phot_bp_mean_mag' in df.columns and 'phot_rp_mean_mag' in df.columns:
-#                 df['bp_rp'] = df['phot_bp_mean_mag'] - df['phot_rp_mean_mag']
-#             else:
-#                 df['bp_rp'] = 0.0
-                
-#         cleaned_df = df.dropna(subset=['parallax', 'pmra', 'pmdec', 'phot_g_mean_mag', 'l', 'b'])
-        
-#         # Успешное завершение
-#         progress_bar.progress(100, text=f"Done! Successfully loaded {len(cleaned_df):,} sources.")
-#         return cleaned_df
-        
-#     except Exception as e:
-#         progress_bar.empty() # Убираем прогресс-бар при ошибке
-#         st.error(f"ADQL Query Error (Large dataset timeout/SSL): {e}")
-#         return None
-
 @st.cache_data(show_spinner=False)
 def fetch_gaia_data_adql(table_name, 
                          l_center, b_center, 
@@ -395,7 +331,21 @@ def fetch_gaia_data_adql(table_name,
         top_str = f"TOP {max_rows}"
         
     r_deg = radius_am * 3 / 60.0
-    
+
+    # Half-width of the box in l, widened by 1/cos(b0) so that it covers the same
+    # distance on the sky as r_deg does in b; and the l = 0/360 wrap
+    cos_b0 = max(np.cos(np.radians(b_center)), 0.05)
+    l_half = min(r_deg / cos_b0, 180.0)
+    l_lo, l_hi = l_center - l_half, l_center + l_half
+    if l_half >= 180.0:
+        l_cond = "l BETWEEN 0 AND 360"
+    elif l_lo < 0:
+        l_cond = f"(l >= {l_lo + 360.0} OR l <= {l_hi})"
+    elif l_hi > 360.0:
+        l_cond = f"(l >= {l_lo} OR l <= {l_hi - 360.0})"
+    else:
+        l_cond = f"l BETWEEN {l_lo} AND {l_hi}"
+        
     # Query for the primary server: ESA Gaia Archive
     query = f"""
     SELECT {top_str}
@@ -403,7 +353,7 @@ def fetch_gaia_data_adql(table_name,
     parallax, parallax_error, pmra, pmra_error, pmdec, pmdec_error, 
     phot_g_mean_mag, phot_bp_mean_mag, phot_rp_mean_mag, bp_rp
     FROM {table_name}
-    WHERE l BETWEEN {l_center-r_deg} and {l_center+r_deg} AND b BETWEEN {b_center-r_deg} and {b_center+r_deg}
+    WHERE {l_cond} AND b BETWEEN {b_center-r_deg} and {b_center+r_deg}
     AND pmra BETWEEN {pmra_min} and {pmra_max} AND pmdec BETWEEN {pmdec_min} and {pmdec_max}
     AND parallax BETWEEN {plx_min} and {plx_max}
     AND phot_g_mean_mag <= {mag_limit}
@@ -438,8 +388,8 @@ def fetch_gaia_data_adql(table_name,
                 c_ari = SkyCoord(l=l_center * u.deg, b=b_center * u.deg, frame="galactic").icrs
                 # same query as for ESA, plus an indexed ICRS cone that fully covers the l/b box
                 ari_query = query.replace(
-                    "WHERE l BETWEEN",
-                    f"WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', {c_ari.ra.deg}, {c_ari.dec.deg}, {r_deg * 1.5}))\n    AND l BETWEEN", 1)
+                    "WHERE ",
+                    f"WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', {c_ari.ra.deg}, {c_ari.dec.deg}, {r_deg * 1.5}))\n    AND ", 1)
                 tap_ari = TapPlus(url="https://gaia.ari.uni-heidelberg.de/tap")
 
                 # Submit in the background and poll, so the progress text shows what the server is doing
@@ -525,7 +475,7 @@ def fetch_gaia_data_adql(table_name,
             df['l'] = gal.l.deg
             df['b'] = gal.b.deg
             dl = ((df['l'] - l_center + 180.0) % 360.0) - 180.0   # handles the l = 0/360 wrap
-            df = df[(dl.abs() <= r_deg) & ((df['b'] - b_center).abs() <= r_deg)].copy()
+            df = df[(dl.abs() <= l_half) & ((df['b'] - b_center).abs() <= r_deg)].copy()
             st.info(f"ESA Gaia archive was unavailable - data loaded from the VizieR mirror {fastest_mirror}.")
         
         # Converting into Pandas DataFrame
@@ -578,11 +528,14 @@ def plot_cluster_diagrams(df_sel, df, radius_am, l_med, b_med):
 
     ax2 = fig1.add_subplot(1, 2, 2)
     if len(df) > 0:
-        plotting_diagramms(ax2, df_sel['l'], df_sel['b'], r"$l, deg$", r"$b, deg$")
+        # unwrap l around the centre so that a field crossing l = 0/360 stays continuous
+        l_plot = l_med + ((df_sel['l'] - l_med + 180.0) % 360.0 - 180.0)
+        plotting_diagramms(ax2, l_plot, df_sel['b'], r"$l, deg$", r"$b, deg$")
         R_cl = radius_am
         if R_cl != ' ':
-            circle = Circle((l_med, b_med), float(R_cl)/60, clip_on=False, zorder=10, linewidth=1.2, edgecolor='k', facecolor=(0, 0, 0, .0125))
-            ring = Circle((l_med, b_med), float(R_cl)*np.sqrt(2)/60, clip_on=False, zorder=10, linewidth=1.2, edgecolor='k', facecolor=(0, 0, 0, .0125))
+            cos_b0 = max(np.cos(np.radians(b_med)), 0.05)
+            circle = Ellipse((l_med, b_med), width=2*float(R_cl)/60/cos_b0, height=2*float(R_cl)/60, clip_on=False, zorder=10, linewidth=1.2, edgecolor='k', facecolor=(0, 0, 0, .0125))
+            ring = Ellipse((l_med, b_med), width=2*float(R_cl)*np.sqrt(2)/60/cos_b0, height=2*float(R_cl)*np.sqrt(2)/60, clip_on=False, zorder=10, linewidth=1.2, edgecolor='k', facecolor=(0, 0, 0, .0125))
         ax2.add_artist(circle)
         ax2.add_artist(ring)
         ax2.set_box_aspect(1)
@@ -842,7 +795,9 @@ class ClusterAppUI:
                     v_d = 4.74 * c_mud / c_plx if (c_mud is not None and c_plx is not None and not np.isnan(c_mud) and not np.isnan(c_plx) and c_plx > 0) else 0
 
                     l_med, b_med = def_l, def_b 
-                    dist_c = np.sqrt((df_sel['l'] - l_med)**2 + (df_sel['b'] - b_med)**2)
+                    dl = (df_sel['l'] - l_med + 180.0) % 360.0 - 180.0
+                    cos_b0 = max(np.cos(np.radians(b_med)), 0.05)
+                    dist_c = np.sqrt((dl * cos_b0)**2 + (df_sel['b'] - b_med)**2)
                     r_deg = p["radius_am"] / 60.0
                     n_circle = len(df_sel[dist_c <= r_deg])
                     n_ring = len(df_sel[(dist_c > r_deg) & (dist_c <= r_deg * np.sqrt(2))])
