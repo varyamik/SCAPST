@@ -195,27 +195,6 @@ VIZIER_MIRRORS = [
     "vizier.cds.unistra.fr",    # Strasbourg (Main - currently degraded)
 ]
 
-# @st.cache_resource(ttl=3600)  # Re-checks fastest mirror once per hour
-# def get_fastest_vizier_mirror(timeout=1.5):
-#     best_mirror = None
-#     best_time = float("inf")
-
-#     for mirror in VIZIER_MIRRORS:
-#         url = f"https://{mirror}/viz-bin/votable"
-#         start = time.perf_counter()
-#         try:
-#             # Send a lightweight HEAD request just like astroquery's find_mirror()
-#             resp = requests.head(url, timeout=timeout)
-#             if resp.status_code < 500:
-#                 elapsed = time.perf_counter() - start
-#                 if elapsed < best_time:
-#                     best_time = elapsed
-#                     best_mirror = mirror
-#         except requests.RequestException:
-#             continue
-
-#     return best_mirror or "vizier.cfa.harvard.edu"
-
 def _probe_mirror(mirror: str, timeout: float) -> bool:
     base_url = f"https://{mirror}/viz-bin/VizieR"
     # headers = {"User-Agent": "ESCAPIST-app"}
