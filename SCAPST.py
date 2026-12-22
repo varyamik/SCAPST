@@ -790,7 +790,7 @@ class ClusterAppUI:
                             max_rows=p["max_rows"]
                         )
 
-                        if df in None or df.empty:
+                        if df is None or df.empty:
                             fetch_gaia_data_adql.clear()
                             status.update(label="Failed to retrieve data from TAP server", state="error", expanded=False)
                         elif df is not None and not df.empty:
