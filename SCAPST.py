@@ -397,7 +397,7 @@ def fetch_gaia_data_adql(table_name,
 
         # Primary server (ESA Gaia Archive)
         try:
-            Gaia.ROW_LIMIT = -1 if unlimited else int(max_rows)
+            Gaia.ROW_LIMIT = None if unlimited else int(max_rows)
             progress_bar.progress(25, text="Sending query to Gaia archive...")
             job = Gaia.launch_job_async(query, dump_to_file=False)
             progress_bar.progress(60, text="Downloading dataset from server...")
@@ -477,7 +477,7 @@ def fetch_gaia_data_adql(table_name,
                         'Plx': f"{plx_min}..{plx_max}",
                         'Gmag': f"<={mag_limit}",
                     },
-                    row_limit=-1 if unlimited else int(max_rows),
+                    row_limit = None if unlimited else int(max_rows),
                 )
                 v.VIZIER_SERVER = fastest_mirror
                 v.TIMEOUT = 600
@@ -946,7 +946,7 @@ class ClusterAppUI:
                     (3, -1.66, 1.26, -3.56, -0.64, 0.78, 2.42, 1194),
                     (4, -1.54, 1.14, -3.44, -0.76, 0.87, 2.33, 1366),
                     (5, -1.42, 1.02, -3.32, -0.88, 0.96, 2.24, 1385),
-                    (6, -1.30, 0.90, -3.20, -1.00, 1.05, 2.15, 1369),
+                    (6, -1.30, 0.90, -3.20, -1.00, 1.05, 2.15, 1376),#
                     (7, -1.18, 0.78, -3.08, -1.12, 1.14, 2.06, 1354),
                     (8, -1.06, 0.66, -2.96, -1.24, 1.23, 1.97, 1338),
                     (9, -0.94, 0.54, -2.84, -1.36, 1.32, 1.88, 1286),
