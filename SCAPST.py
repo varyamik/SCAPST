@@ -11,7 +11,7 @@ from astroquery.utils.tap.core import TapPlus
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 from PIL import Image
-img=Image.open('logoimg.png')
+img=Image.open('docs/images/logoimg.png')
 
 # Page configuration
 st.set_page_config(
