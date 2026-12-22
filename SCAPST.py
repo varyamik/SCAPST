@@ -552,7 +552,7 @@ def plot_cluster_diagrams(df_sel, df, radius_am, l_med, b_med):
     
     ax1 = fig1.add_subplot(1, 2, 1)
     if 'bp_rp' in df_sel.columns and len(df_sel) > 0:
-        plotting_diagramms(ax1, df_sel['bp_rp'], df_sel['phot_g_mean_mag'], r"\mathbf$BP - RP$ [mag]", r"\mathbf$G$ [mag]")
+        plotting_diagramms(ax1, df_sel['bp_rp'], df_sel['phot_g_mean_mag'], r"\boldmath$BP - RP$ [mag]", r"\boldmath$G$ [mag]")
         ax1.set_box_aspect(1)
         ax1.invert_yaxis()
 
@@ -560,7 +560,7 @@ def plot_cluster_diagrams(df_sel, df, radius_am, l_med, b_med):
     if len(df) > 0:
         # unwrap l around the centre so that a field crossing l = 0/360 stays continuous
         l_plot = l_med + ((df_sel['l'] - l_med + 180.0) % 360.0 - 180.0)
-        plotting_diagramms(ax2, l_plot, df_sel['b'], r"\mathbf$l$ [deg]", r"\mathbf$b$ [deg]")
+        plotting_diagramms(ax2, l_plot, df_sel['b'], r"\boldmath$l$ [deg]", r"\boldmath$b$ [deg]")
         R_cl = radius_am
         if R_cl != ' ':
             cos_b0 = max(np.cos(np.radians(b_med)), 0.05)
@@ -574,15 +574,15 @@ def plot_cluster_diagrams(df_sel, df, radius_am, l_med, b_med):
     
     ax3 = fig2.add_subplot(1, 3, 1)
     if len(df_sel) > 0:
-        plotting_diagramms(ax3, df_sel['phot_g_mean_mag'], df_sel['pmra'], r"\mathbf$G$ [mag]", r"\mathbf$\mu_\alpha$ [mas/yr]")
+        plotting_diagramms(ax3, df_sel['phot_g_mean_mag'], df_sel['pmra'], r"\boldmath$G$ [mag]", r"\boldmath$\mu_\alpha$ [mas/yr]")
 
     ax4 = fig2.add_subplot(1, 3, 2)
     if len(df_sel) > 0:
-        plotting_diagramms(ax4, df_sel['phot_g_mean_mag'], df_sel['pmdec'], r"\mathbf$G$ [mag]", r"\mathbf$\mu_\delta$ [mas/yr]")
+        plotting_diagramms(ax4, df_sel['phot_g_mean_mag'], df_sel['pmdec'], r"\boldmath$G$ [mag]", r"\boldmath$\mu_\delta$ [mas/yr]")
 
     ax5 = fig2.add_subplot(1, 3, 3)
     if len(df_sel) > 0:
-        plotting_diagramms(ax5, df_sel['phot_g_mean_mag'], df_sel['parallax'], r"\mathbf$G$ [mag]", r"\mathbf$\varpi$ [mas]")
+        plotting_diagramms(ax5, df_sel['phot_g_mean_mag'], df_sel['parallax'], r"\boldmath$G$ [mag]", r"\boldmath$\varpi$ [mas]")
         
     plt.tight_layout()
     return fig1, fig2
