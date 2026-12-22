@@ -638,9 +638,9 @@ class ClusterAppUI:
             if "NGC 6124 (example)" in cluster_preset:
                 def_l, def_b = 340.73, +5.98
                 def_rad, def_mag = 116.0, 18.0
-                def_pmra_min, def_pmra_max = -1.3, 0.9
-                def_pmdec_min, def_pmdec_max = -3.2, -1.0 
-                def_plx_min, def_plx_max = 1.05, 2.15
+                def_pmra_min, def_pmra_max = -1.9, 1.5#-1.3, 0.9
+                def_pmdec_min, def_pmdec_max = -3.8, -0.4#-3.2, -1.0 
+                def_plx_min, def_plx_max = 0.6, 2.6#1.05, 2.15
                 def_dist = 617
 
                 coord_display_html = f"""
