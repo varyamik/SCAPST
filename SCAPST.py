@@ -560,7 +560,7 @@ def plot_cluster_diagrams(df_sel, df, radius_am, l_med, b_med):
     if len(df) > 0:
         # unwrap l around the centre so that a field crossing l = 0/360 stays continuous
         l_plot = l_med + ((df_sel['l'] - l_med + 180.0) % 360.0 - 180.0)
-        plotting_diagramms(ax2, l_plot, df_sel['b'], r"$l, deg$", r"$b, deg$")
+        plotting_diagramms(ax2, l_plot, df_sel['b'], r"$l$ [deg]", r"$b$ [deg]")
         R_cl = radius_am
         if R_cl != ' ':
             cos_b0 = max(np.cos(np.radians(b_med)), 0.05)
@@ -574,15 +574,15 @@ def plot_cluster_diagrams(df_sel, df, radius_am, l_med, b_med):
     
     ax3 = fig2.add_subplot(1, 3, 1)
     if len(df_sel) > 0:
-        plotting_diagramms(ax3, df_sel['phot_g_mean_mag'], df_sel['pmra'], r"$G, mag$", r"$\mu_\alpha, mas/yr$")
+        plotting_diagramms(ax3, df_sel['phot_g_mean_mag'], df_sel['pmra'], r"$G$ [mag]", r"$\mu_\alpha$ [mas/yr]")
 
     ax4 = fig2.add_subplot(1, 3, 2)
     if len(df_sel) > 0:
-        plotting_diagramms(ax4, df_sel['phot_g_mean_mag'], df_sel['pmdec'], r"$G, mag$", r"$\mu_\delta, mas/yr$")
+        plotting_diagramms(ax4, df_sel['phot_g_mean_mag'], df_sel['pmdec'], r"$G$ [mag]", r"$\mu_\delta$ [mas/yr]")
 
     ax5 = fig2.add_subplot(1, 3, 3)
     if len(df_sel) > 0:
-        plotting_diagramms(ax5, df_sel['phot_g_mean_mag'], df_sel['parallax'], r"$G, mag$", r"$\varpi, mas$")
+        plotting_diagramms(ax5, df_sel['phot_g_mean_mag'], df_sel['parallax'], r"$G$ [mag]", r"$\varpi$ [mas]")
         
     plt.tight_layout()
     return fig1, fig2
