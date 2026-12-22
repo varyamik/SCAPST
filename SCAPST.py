@@ -1,4 +1,5 @@
 import streamlit as st
+from pathlib import Path
 import time
 import requests
 import pandas as pd
@@ -194,26 +195,67 @@ VIZIER_MIRRORS = [
     "vizier.cds.unistra.fr",    # Strasbourg (Main - currently degraded)
 ]
 
-@st.cache_resource(ttl=3600)  # Re-checks fastest mirror once per hour
+# @st.cache_resource(ttl=3600)  # Re-checks fastest mirror once per hour
+# def get_fastest_vizier_mirror(timeout=1.5):
+#     best_mirror = None
+#     best_time = float("inf")
+
+#     for mirror in VIZIER_MIRRORS:
+#         url = f"https://{mirror}/viz-bin/votable"
+#         start = time.perf_counter()
+#         try:
+#             # Send a lightweight HEAD request just like astroquery's find_mirror()
+#             resp = requests.head(url, timeout=timeout)
+#             if resp.status_code < 500:
+#                 elapsed = time.perf_counter() - start
+#                 if elapsed < best_time:
+#                     best_time = elapsed
+#                     best_mirror = mirror
+#         except requests.RequestException:
+#             continue
+
+#     return best_mirror or "vizier.cfa.harvard.edu"
+
+def _probe_mirror(mirror: str, timeout: float) -> bool:
+    base_url = f"https://{mirror}/viz-bin/VizieR"
+    # headers = {"User-Agent": "ESCAPIST-app"}
+
+    try:
+        resp = requests.head(base_url, timeout=timeout, allow_redirects=True)#, headers=headers)
+        if 200 <= resp.status_code < 400:
+            return True
+        if resp.status_code not in (404, 405):
+            return False
+    except requests.RequestException:
+        pass
+
+    try:
+        with requests.get(
+            f"https://{mirror}/viz-bin/votable",
+            params={"-meta": ""},
+            timeout=timeout,
+            allow_redirects=True,
+            stream=True,
+            headers=headers,
+        ) as resp:
+            return 200 <= resp.status_code < 400
+    except requests.RequestException:
+        return False
+
+
 def get_fastest_vizier_mirror(timeout=1.5):
     best_mirror = None
     best_time = float("inf")
 
     for mirror in VIZIER_MIRRORS:
-        url = f"https://{mirror}/viz-bin/votable"
         start = time.perf_counter()
-        try:
-            # Send a lightweight HEAD request just like astroquery's find_mirror()
-            resp = requests.head(url, timeout=timeout)
-            if resp.status_code < 500:
-                elapsed = time.perf_counter() - start
-                if elapsed < best_time:
-                    best_time = elapsed
-                    best_mirror = mirror
-        except requests.RequestException:
-            continue
+        if _probe_mirror(mirror, timeout=timeout):
+            elapsed = time.perf_counter() - start
+            if elapsed < best_time:
+                best_time = elapsed
+                best_mirror = mirror
 
-    return best_mirror or "vizier.cfa.harvard.edu"
+    return best_mirror
 
 class LinDens:
     def __init__(self, d):
@@ -290,10 +332,10 @@ def findcentres(inarr, maglim, delta, step, a, d, z):
 
 @st.cache_data(show_spinner=False)
 def fetch_dias_clusters():
-    fastest_mirror = get_fastest_vizier_mirror()
-    v = Vizier(row_limit=2000)
-    v.VIZIER_SERVER = fastest_mirror
     try:
+        fastest_mirror = get_fastest_vizier_mirror()
+        v = Vizier(row_limit=2000)
+        v.VIZIER_SERVER = fastest_mirror
         result = v.get_catalogs('J/MNRAS/504/356')
         if result and len(result) > 0:
             for table_key in result.keys():
@@ -311,9 +353,18 @@ def fetch_dias_clusters():
                 if 'cl' in col.lower() or 'name' in col.lower():
                     df_c['Name'] = df_c[col].astype(str).str.strip()
                     return df_c
-    except Exception as e:
-        st.error(f"Error loading Dias clusters: {e}")
-    return None
+                    
+    except Exception:
+        pass
+
+    local_catalog = Path(__file__).resolve().parent / "docs" / "catalogs" / "Dias+2021_dr2.txt"
+    df_c = pd.read_csv(local_catalog, comment="#", sep=r"\s+")
+    if "Name" not in df_c.columns:
+        for col in ["Cluster", "Cl*", "name", "cluster"]:
+            if col in df_c.columns:
+                df_c["Name"] = df_c[col].astype(str).str.strip()
+                break
+    return df_c
 
 @st.cache_data(show_spinner=False)
 def fetch_gaia_data_adql(table_name, 
