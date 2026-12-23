@@ -345,7 +345,7 @@ def fetch_dias_clusters():
                 break
     return df_c
 
-@st.cache_data(show_spinner=False)
+# @st.cache_data(show_spinner=False)
 def fetch_gaia_data_adql(table_name, 
                          l_center, b_center, 
                          pmra_min, pmra_max, 
@@ -397,7 +397,7 @@ def fetch_gaia_data_adql(table_name,
 
         # Primary server (ESA Gaia Archive)
         try:
-            Gaia.ROW_LIMIT = None if unlimited else int(max_rows)
+            Gaia.ROW_LIMIT = -1 if unlimited else int(max_rows)
             progress_bar.progress(25, text="Sending query to Gaia archive...")
             job = Gaia.launch_job_async(query, dump_to_file=False)
             progress_bar.progress(60, text="Downloading dataset from server...")
@@ -477,7 +477,7 @@ def fetch_gaia_data_adql(table_name,
                         'Plx': f"{plx_min}..{plx_max}",
                         'Gmag': f"<={mag_limit}",
                     },
-                    row_limit = None if unlimited else int(max_rows),
+                    row_limit = -1 if unlimited else int(max_rows),
                 )
                 v.VIZIER_SERVER = fastest_mirror
                 v.TIMEOUT = 600
@@ -530,6 +530,93 @@ def fetch_gaia_data_adql(table_name,
         with st.expander("Technical details (copy this when reporting the problem)"):
             st.code(f"Query (ESA archive):\n{query}\n\n{traceback.format_exc()}")
         return None
+
+#===========================================================================================================================================================================================
+# def _build_mag_slices(mag_limit: float, edges=(12.0, 14.5, 16.0, 17.0, 17.5)):
+#     """Return [(mag_min_or_None, mag_max), ...] covering up to mag_limit."""
+#     cuts = [e for e in edges if e < mag_limit] + [float(mag_limit)]
+#     slices = [(None, cuts[0])]
+#     for lo, hi in zip(cuts[:-1], cuts[1:]):
+#         slices.append((lo, hi))
+#     return slices
+
+# @st.cache_data(show_spinner=False)
+# def fetch_gaia_data_sliced(
+#     table_name,
+#     l_center, b_center,
+#     pmra_min, pmra_max,
+#     pmdec_min, pmdec_max,
+#     plx_min, plx_max,
+#     radius_am, mag_limit, max_rows,
+#     slice_cap=50_000,
+# ):
+#     unlimited = (max_rows == "Unlimited (it will take loooong...)")
+#     requested_cap = None if unlimited else int(max_rows)
+
+#     # Slice whenever Unlimited is selected OR the requested cap is above the 50k truncation point
+#     use_slicing = unlimited or (requested_cap is not None and requested_cap > 50_000)
+#     if not use_slicing:
+#         return fetch_gaia_data_adql(
+#             table_name, l_center, b_center,
+#             pmra_min, pmra_max, pmdec_min, pmdec_max, plx_min, plx_max,
+#             radius_am, mag_limit, max_rows,
+#         )
+
+#     slices = _build_mag_slices(mag_limit)
+#     outer_bar = st.progress(0, text="Starting sliced Gaia query...")
+
+#     frames = []
+#     hit_cap_slices = []
+
+#     for idx, (g_min, g_max) in enumerate(slices, start=1):
+#         if requested_cap is not None and len(frames) > 0:
+#             remaining = requested_cap - sum(len(f) for f in frames)
+#             if remaining <= 0:
+#                 break
+#             per_slice_rows = min(slice_cap, remaining)
+#         else:
+#             per_slice_rows = slice_cap
+
+#         label = f"G <= {g_max:.2f}" if g_min is None else f"{g_min:.2f} < G <= {g_max:.2f}"
+#         outer_bar.progress(int((idx - 1) / len(slices) * 90), text=f"Slice {idx}/{len(slices)} ({label})...")
+
+#         df_slice = fetch_gaia_data_adql(
+#             table_name=table_name,
+#             l_center=l_center, b_center=b_center,
+#             pmra_min=pmra_min, pmra_max=pmra_max,
+#             pmdec_min=pmdec_min, pmdec_max=pmdec_max,
+#             plx_min=plx_min, plx_max=plx_max,
+#             radius_am=radius_am,
+#             mag_limit=g_max,
+#             max_rows=per_slice_rows,
+#             mag_min=g_min,
+#         )
+
+#         if df_slice is None or df_slice.empty:
+#             continue
+
+#         if len(df_slice) >= per_slice_rows or len(df_slice) == 50_000:
+#             hit_cap_slices.append((label, len(df_slice)))
+
+#         frames.append(df_slice)
+
+#     if not frames:
+#         outer_bar.empty()
+#         return None
+
+#     combined = pd.concat(frames, ignore_index=True)
+#     if "source_id" in combined.columns:
+#         combined = combined.drop_duplicates(subset=["source_id"]).reset_index(drop=True)
+#     if requested_cap is not None:
+#         combined = combined.iloc[:requested_cap].copy()
+
+#     if hit_cap_slices:
+#         details = ", ".join(f"{lbl}: {n:,}" for lbl, n in hit_cap_slices)
+#         st.warning(f"Some slices hit a cap ({details}); results may still be incomplete.")
+
+#     outer_bar.progress(100, text=f"Done! Combined {len(combined):,} unique sources.")
+#     return combined
+#===========================================================================================================================================================================================
 
 def get_tap_table_name(gaia_release_str):
     if "EDR3" in gaia_release_str: return "gaiaedr3.gaia_source"
