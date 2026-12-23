@@ -1061,9 +1061,9 @@ class ClusterAppUI:
                 raw_area_df = st.session_state.get("raw_gaia_df")
                 if raw_area_df is not None and not raw_area_df.empty:
                     area_csv = raw_area_df.to_csv(index=False).encode("utf-8")
-                    cluster_slug = cluster_preset.split()[0]
+                    cluster_slug = cluster_preset
                     st.download_button(
-                        label=f"Download Area Table",
+                        label=f"Save Area Table",
                         data=area_csv,
                         file_name=f"{cluster_slug}_area_table.csv",
                         mime="text/csv",
@@ -1140,14 +1140,14 @@ class ClusterAppUI:
                     with col_dl:
                         csv_data = display_df.to_csv(index=False).encode('utf-8')
                         st.download_button(
-                            label="Save Table",
+                            label="Save Iteration Table",
                             data=csv_data,
                             file_name=f"{cluster_preset.split()[0]}_iterations_analysis.txt",
                             mime="text/csv",
                             key="save_csv_btn", use_container_width=True
                         )
                     with col_cl:
-                        if st.button("Clear Table", key="clear_btn", use_container_width=True):
+                        if st.button("Clear Iteration Table", key="clear_btn", use_container_width=True):
                             st.session_state["cluster_history"][cluster_preset] = []
                             st.rerun()
 
