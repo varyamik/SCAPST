@@ -526,7 +526,7 @@ def fetch_gaia_data_adql(table_name,
         cleaned_df = df.dropna(subset=['parallax', 'pmra', 'pmdec', 'phot_g_mean_mag', 'l', 'b'])
         
         # Successful finish
-        progress_bar.progress(100, text=f"Done! Successfully loaded {len(cleaned_df):,} sources.")
+        # progress_bar.progress(100, text=f"Done! Successfully loaded {len(cleaned_df):,} sources.")
         return cleaned_df
         
     except Exception as e:
@@ -645,7 +645,7 @@ def plot_cluster_diagrams(df_sel, df, radius_am, l_med, b_med):
     
     ax1 = fig1.add_subplot(1, 2, 1)
     if 'bp_rp' in df_sel.columns and len(df_sel) > 0:
-        plotting_diagramms(ax1, df_sel['bp_rp'], df_sel['phot_g_mean_mag'], r"$\BP - RP$ [mag]", r"$G$ [mag]")
+        plotting_diagramms(ax1, df_sel['bp_rp'], df_sel['phot_g_mean_mag'], r"$BP - RP$ [mag]", r"$G$ [mag]")
         ax1.set_box_aspect(1)
         ax1.invert_yaxis()
 
@@ -1034,7 +1034,7 @@ class ClusterAppUI:
             ngc_key = "NGC 6124 (example)"
             if ngc_key not in st.session_state["cluster_history"] and not st.session_state.get("reset_performed", False):
                 raw_table_data = [
-                    (1, -1.90, 1.50, -3.80, -0.40, 0.60, 2.60, 291),
+                    (1, -1.90, 1.50, -3.80, -0.40, 0.60, 2.60, 228),#
                     (2, -1.78, 1.38, -3.68, -0.52, 0.69, 2.51, 944),
                     (3, -1.66, 1.26, -3.56, -0.64, 0.78, 2.42, 1194),
                     (4, -1.54, 1.14, -3.44, -0.76, 0.87, 2.33, 1366),
