@@ -166,7 +166,7 @@ There are three cache layers.
 | Layer | Mechanism | Key / lifetime | Purpose |
 |---|---|---|---|
 | Wide-interval table | `st.session_state["raw_gaia_df"]` and `["last_queried_params"]` | One browser session; cleared when the cluster changes or on Reset | Download once, then filter locally while the intervals are narrowed |
-| Query result | `@st.cache_data` on `fetch_gaia_data_sliced` / `fetch_gaia_data_adql` | The full argument tuple (including slice bounds); cleared on cluster change and on Reset | Identical repeat queries are not sent again |
+| Query result | `@st.cache_data` on `fetch_gaia_data_sliced` | The full argument tuple (including slice bounds); cleared on cluster change and on Reset | Identical repeat queries are not sent again |
 | Dias catalogue | `@st.cache_data` on `fetch_dias_clusters` | Until the cache is cleared | Load the cluster list once |
 
 ### Rule for a new Gaia query
