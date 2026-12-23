@@ -63,15 +63,17 @@ flowchart TD
 | Name | Kind | Role |
 |---|---|---|
 | `VIZIER_MIRRORS` | constant | List of VizieR mirror host names |
-| `get_fastest_vizier_mirror()` | function (`st.cache_resource`, TTL 1 h) | Sends a `HEAD` request to each mirror (timeout 1.5 s) and returns the fastest that answers; default `vizier.cfa.harvard.edu` |
+| `get_fastest_vizier_mirror()` | function (uncached, probes every call with `timeout=1.5`) | Sends a `HEAD` request to each mirror and falls back to a streaming `GET` on `404`/`405` or request errors, returning the fastest `2xx`/`3xx` mirror (or `None` if all fail) |
 | `LinDens` | class | One-dimensional kernel density estimate on a regular grid (step 0.1), using a quartic kernel of half-width (delta=0.3); the grid node with the highest density gives the most probable value of a parameter |
 | `findcentres()` | function | Runs `LinDens` for  $\mu_\alpha$, $\mu_\delta$ and $\varpi$ and returns the three density maxima |
-| `fetch_dias_clusters()` | function (`st.cache_data`) | Downloads the Dias et al. (2021) catalogue from VizieR |
-| `fetch_gaia_data_adql()` | function (`st.cache_data`) | Downloads the Gaia table for the selected area and intervals, with fallback servers |
+| `fetch_dias_clusters()` | function (`st.cache_data`) | Downloads the Dias et al. (2021) catalogue from VizieR with local fallback |
+| `fetch_gaia_data_adql()` | function | Downloads the Gaia table for a single (`mag_min`, `mag_limit`] band and area with ESA &rarr ARI &rarr VizieR fallback; supports `raise_on_error` for slice accounting |
+| `_build_mag_slices()` | function | Builds magnitude-band edges (`g_min`, `g_max`] up to `mag_limit` for sliced retrieval |
+| `fetch_gaia_data_sliced()` | function (`st.cache_data`) | Runs magnitude-sliced queries for *Unlimited* or high-row requests, deduplicates by `source_id`, and reports failed, cap-hit, and empty slices |
 | `get_tap_table_name()` | function | Maps the release choice to the ESA table name |
 | `plotting_diagramms()` | function | Sets diagram structure |
 | `plot_cluster_diagrams()` | function | Builds the figures (CMD + sky map; $\mu_\alpha$, $\mu_\delta$, $\varpi$ versus G magnitude) |
-| `ClusterAppUI` | class | Builds the interface and runs the calculation (`render_interface`) |
+| `ClusterAppUI` | class | Builds the interface and runs the calculation, shades the NGC 6124 example plateau only before calculated is `True`, and handles member + area CSV exports (`render_interface`) |
 
 ## 3. Data sources
 
@@ -95,12 +97,13 @@ The Dias catalogue is read with `get_catalogs`; the code uses the first returned
 ## 4. Data flow of one "Calculate" click
 
 1. All widget values are collected into a dictionary `p`: centre (l, b), the six interval limits, radius, magnitude limit, maximum rows, ESA table name and cluster name. It is stored as `calc_params`.
-2. The app decides whether a new query is needed (section 6). If so, `fetch_gaia_data_adql` is called inside an `st.status` box; otherwise the stored table `raw_gaia_df` is reused.
-3. The table is filtered locally by the three intervals (`pmra`, `pmdec`, `parallax` between their min and max, inclusive). The result is `df_sel`; its length is *Total number of stars in the area*.
-4. `findcentres` computes the density maxima of $\mu_\alpha$, $\mu_\delta$, $\varpi$ (section 7.2). Distance and tangential velocities are derived from them.
-5. The circle and ring counts are computed and the background-adjusted cluster count is obtained (section 7.3).
-6. The figures are built, the results are stored in `session_state["results"]`, and one row is appended to the iteration history of the current cluster (section 7.4).
-7. After the left-hand calculation, the interface renders the results, and the right-hand panel renders the iteration table and plot.
+2. The app decides whether a new query is needed (section 6). If so, `fetch_gaia_data_sliced` (or `fetch_gaia_data_adql` for small bounded requests) is called inside an `st.status` box; otherwise the stored table `raw_gaia_df` is reused.
+3. In sliced mode, each (`g_min`, `g_max`] band is fetched with ESA &rarr ARI &rarr VizieR failover, concatenated, deduplicated on source_id, trimmed to any requested total cap, and checked for failed slices, cap hits, and empty 0-star bands.
+4. The table is filtered locally by the three intervals (`pmra`, `pmdec`, `parallax` between their min and max, inclusive). The result is `df_sel`; its length is *Total number of stars in the area*.
+5. `findcentres` computes the density maxima of $\mu_\alpha$, $\mu_\delta$, $\varpi$ (section 7.2). Distance and tangential velocities are derived from them.
+6. The circle and ring counts are computed and the background-adjusted cluster count is obtained (section 7.3).
+7. The figures are built, the results are stored in `session_state["results"]`, `calculated` is set to `True` (hiding the example *Optimal intervals* band), and one row is appended to the iteration history of the current cluster (section 7.4). Full area table CSV (`raw_gaia_df`) export is available.
+8. After the left-hand calculation, the interface renders the results, and the right-hand panel renders the iteration table and plot.
 
 If the query fails or returns an empty table, `results` is set to `None` and the app shows "No data retrieved via ADQL".
 
@@ -129,10 +132,11 @@ WHERE l  BETWEEN l0 - r_box AND l0 + r_box
   AND pmra   BETWEEN pmra_min  AND pmra_max
   AND pmdec  BETWEEN pmdec_min AND pmdec_max
   AND parallax BETWEEN plx_min AND plx_max
-  AND phot_g_mean_mag <= G_lim
+  AND {mag_cond}
 ```
 
 - `TOP N` is added for a numeric *Max Number of Sources* and omitted for "Unlimited". There is no `ORDER BY`, so if the limit is reached, the returned rows are an arbitrary subset.
+- `mag_cond` is a condition for sliced request.
 - For ESA, `Gaia.ROW_LIMIT` is set to the same value (−1 for unlimited) and the job is run with `launch_job_async(..., dump_to_file=False)`.
 - For ARI the same query is used with one extra condition in front, an ICRS cone `CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', ra0, dec0, 1.5·r_box)) = 1`, which covers the whole box (box corners are at most √2·r_box from the centre) and lets the server use its sky index. The exact l/b cuts still apply.
 
@@ -157,14 +161,13 @@ If `bp_rp` is missing or entirely empty, it is computed as `phot_bp_mean_mag −
 
 ## 6. Caching and re-query logic
 
-There are four cache layers.
+There are three cache layers.
 
 | Layer | Mechanism | Key / lifetime | Purpose |
 |---|---|---|---|
 | Wide-interval table | `st.session_state["raw_gaia_df"]` and `["last_queried_params"]` | One browser session; cleared when the cluster changes or on Reset | Download once, then filter locally while the intervals are narrowed |
-| Query result | `@st.cache_data` on `fetch_gaia_data_adql` | The full argument tuple; cleared when the cluster changes and on Reset | Identical repeat queries are not sent again |
+| Query result | `@st.cache_data` on `fetch_gaia_data_sliced` / `fetch_gaia_data_adql` | The full argument tuple (including slice bounds); cleared on cluster change and on Reset | Identical repeat queries are not sent again |
 | Dias catalogue | `@st.cache_data` on `fetch_dias_clusters` | Until the cache is cleared | Load the cluster list once |
-| Fastest mirror | `@st.cache_resource(ttl=3600)` | 1 hour | Do not probe the mirrors on every run |
 
 ### Rule for a new Gaia query
 
@@ -396,6 +399,7 @@ Changing the cluster resets `calculated`, `results`, `calc_params`, `fig_r`, `ra
 | `delta = 0.3` | call to `findcentres` | Kernel half-width $h$ |
 | `step = 0.1` | call to `findcentres` | Density grid step |
 | `3 · R / 60` | `fetch_gaia_data_adql` | Half-width of the downloaded box (deg) |
+| `max(cos(b), 0.05)` | `fetch_gaia_data_adql`, `plot_cluster_diagrams`, `render_interface` | Lower bound on $\cos b$ so longitude scaling (`l_half`, sky-map `Ellipse` widths, and `dist_c`) cannot blow up or divide by zero near the poles |
 | `√2` | circle/ring computation and plots | Outer ring radius in units of R |
 | `4.74` | velocity calculation | km/s per (mas/yr)/mas |
 | `1.5 · r_box` | ARI and VizieR queries | Cone radius that covers the box |
@@ -420,15 +424,15 @@ The hosting machine needs outbound HTTPS access to at least one of the data serv
 ## 12. Known limitations and open issues
 
 1. **Cluster center is not estimated.** The center comes from the Dias catalogue (RA/Dec converted to l, b) or, for the NGC 6124 example, from fixed values (l = 340.73°, b = +5.98°). The interface has no input for the center.
-3. **Flat angular distances.** Distances in section 7.3 are Euclidean in (l, b) degrees, without the `cos b` factor for l and without the wrap at l = 0°/360°. This is a good approximation near the Galactic plane and for small radii, and degrades at high |b| or near l = 0°. (The VizieR fallback does handle the l wrap when cutting the box.)
-4. **Silent truncation.** If the number of returned rows equals *Max Number of Sources*, the sample is incomplete, with no warning and no `ORDER BY`. The cluster count is then unreliable.
-5. **Row-limit change does not refresh the table** (section 6).
-7. **Mode resolution.** Density maxima are quantised to `step = 0.1`. For very narrow intervals (width comparable to `2·delta`) the kernel is truncated at the interval edge and the maximum is biased towards the interior.
-8. **Distance and velocities** are simple inversions of the parallax mode: no zero-point correction and no uncertainty estimate. The tangential velocities exclude the radial velocity.
-9. **Background subtraction** assumes a uniform field and a spherical cluster contained in the circle. In crowded fields near the plane, or for clusters with extended halos or tidal tails, `N_cluster` is a statistical estimate only, and it can be negative before the `max(0, …)` clipping.
-10. **Plateau selection is manual.** There is no automatic plateau detection or curve fit; the shaded band is hard-coded for the NGC 6124 example only.
-11. **History rows are not de-duplicated.** Pressing **Calculate** twice with identical inputs adds two identical rows.
-12. **Fallback servers** are not guaranteed to hold exactly the same data as the ESA archive (for example a mirror may lag behind, or apply its own row cap). Gaia DR4 will initially be available from the ESA archive only. Only DR2, EDR3 and DR3 are offered in the interface.
+2. **Flat angular distances.** Box widths, sky-map ellipses, and `dist_c` all clamp $\cos b$ at 0.05 and still use a flat-sky approximation rather than full spherical trigonometry, which distorts shapes and counts at high $\vert{}b\vert{}$ or wide radii.
+3. **Row-limit change does not refresh the table** (section 6).
+4. **Partial truncation / slice caps.** Mirrors and TAP endpoints can still enforce hidden row, timeout, or memory caps. Slicing reduces damage, but a slice hitting a cap or failing mid-run can still leave gaps (surfaced via cap/error warnings rather than guaranteed completeness).
+5. **Mode resolution.** Density maxima are quantised to `step = 0.1`. For very narrow intervals (width comparable to `2·delta`) the kernel is truncated at the interval edge and the maximum is biased towards the interior.
+6. **Distance and velocities** are simple inversions of the parallax mode: no zero-point correction and no uncertainty estimate. The tangential velocities exclude the radial velocity.
+7. **Background subtraction** assumes a uniform field and a spherical cluster contained in the circle. In crowded fields near the plane, or for clusters with extended halos or tidal tails, `N_cluster` is a statistical estimate only, and it can be negative before the `max(0, …)` clipping.
+8. **Plateau selection is manual.** There is no automatic plateau detection or curve fit; the shaded band is hard-coded for the NGC 6124 example only.
+9. **History rows are not de-duplicated.** Pressing **Calculate** twice with identical inputs adds two identical rows.
+10. **Fallback servers** are not guaranteed to hold exactly the same data as the ESA archive (for example a mirror may lag behind, or apply its own row cap). Gaia DR4 will initially be available from the ESA archive only. Only DR2, EDR3 and DR3 are offered in the interface.
 
 ## 13. Comparison with the 2022 desktop version
 
