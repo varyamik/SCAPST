@@ -3,9 +3,6 @@
 *(formerly SCAPST, "Star Cluster Astrometric Parameters Selection Tool")*
 
 **Live app: <https://scapst.streamlit.app/>** — open it in a browser, no installation needed.
-```diff
-- Currently unavailable because the Gaia archive is down. Waiting for DR4.
-```
 
 A web application for finding the **optimal astrometric intervals** (proper motion and parallax) for separating an open star cluster from the Galactic field, using Gaia data. It runs in the browser and is built with [Streamlit](https://streamlit.io).
 
@@ -32,7 +29,7 @@ For each cluster there is a range of intervals where the statistically determine
 ## Features
 
 - Choose a cluster; its position, proper motion and parallax are filled in automatically. NGC 6124 is preloaded as a worked example.
-- Choose the Gaia release: **DR3**, **EDR3** or **DR2**.
+- Choose the Gaia release: **DR3**, **EDR3** or **DR2**. ```diff - Waiting for Gaia DR4.```
 - Set proper-motion ($\mu_\alpha$, $\mu_\delta$) and parallax ($\varpi$) intervals, cluster radius, magnitude limit and maximum number of sources.
 - Live statistics for the current selection:
   - most probable $\mu_\alpha$, $\mu_\delta$, $\varpi$ (1-D kernel density estimate), with the corresponding tangential velocities and distance;
@@ -53,10 +50,10 @@ Open <https://scapst.streamlit.app/>, pick a cluster and press **Calculate** (se
 1. **Pick a cluster** in the *Cluster* drop-down (type to search), or keep the NGC 6124 example.
 2. **Start with wide intervals.** A good first guess is about $\pm 3-5$ mas/yr in proper motion and $\pm 0.5-0.8$ mas in parallax around the cluster values. Starting wide matters: widening later triggers a new Gaia query, narrowing does not.
 3. Set **Radius, arcmin** (cluster radius), **Magnitude Limit**, **Max Number of Sources** and the **Gaia Release**.
-4. Press **Calculate**. The first run downloads the data and may take a few minutes.
+4. Press **Calculate**. The first run requests the data and may take a few minutes. You can export a CSV table with requested data by pressing *Save Area Table* right after calculation.
 5. Read the results: modes of the distributions, star counts, and the diagrams.
 6. **Narrow the intervals** a little (for example by the same step on every limit), press **Calculate** again, and repeat. Each press adds a row to the iteration table.
-7. In the right panel, look at **Cluster Star Count vs. Iteration**. The intervals where the count stays maximal and roughly constant are the optimal ones. Use *Sort by Interval Width* if you did not narrow monotonically, *Save Table* to export the CSV, and *Clear Table* to start over.
+7. In the right panel, look at **Cluster Star Count vs. Iteration**. The intervals where the count stays maximal and roughly constant are the optimal ones. Use *Sort by Interval Width* if you did not narrow monotonically, *Save Iteration Table* to export the CSV, and *Clear Iteration Table* to start over.
 8. **Reset** clears the cache and the session and returns to the NGC 6124 example.
 
 ### Worked example: NGC 6124
@@ -86,11 +83,11 @@ The preset reproduces the setup of the paper (centre l = 340.73°, b = +5.98°, 
 
 ```
 SCAPST.py          # the whole application (Streamlit)
-logoimg.png        # page icon, read at start-up
 requirements.txt   # Python dependencies
 README.md          # this file
 docs/TECHNICAL.md  # architecture, algorithms, caching, limitations
-docs/images/       # screenshots used in this README
+docs/images/       # screenshots used in this README, page icon
+docs/catalogs/     # Dias et al. (2021) catalog storage
 ```
 
 ## Documentation
