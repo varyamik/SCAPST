@@ -345,7 +345,7 @@ def fetch_dias_clusters():
                 break
     return df_c
 
-# @st.cache_data(show_spinner=False)
+#===========================================================================================================================================================================================
 def fetch_gaia_data_adql(table_name, 
                          l_center, b_center, 
                          pmra_min, pmra_max, 
@@ -537,7 +537,6 @@ def fetch_gaia_data_adql(table_name,
             st.code(f"Query (ESA archive):\n{query}\n\n{traceback.format_exc()}")
         return None
 
-#===========================================================================================================================================================================================
 def _build_mag_slices(mag_limit: float, edges=(12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0)):
     """Return [(mag_min_or_None, mag_max), ...] covering up to mag_limit."""
     cuts = [e for e in edges if e < mag_limit] + [float(mag_limit)]
@@ -731,9 +730,9 @@ class ClusterAppUI:
             if "NGC 6124 (example)" in cluster_preset:
                 def_l, def_b = 340.73, +5.98
                 def_rad, def_mag = 116.0, 18.0
-                def_pmra_min, def_pmra_max = -1.9, 1.5#-1.3, 0.9
-                def_pmdec_min, def_pmdec_max = -3.8, -0.4#-3.2, -1.0 
-                def_plx_min, def_plx_max = 0.6, 2.6#1.05, 2.15
+                def_pmra_min, def_pmra_max = -1.3, 0.9 #-1.9, 1.5#
+                def_pmdec_min, def_pmdec_max = -3.2, -1.0 #-3.8, -0.4#
+                def_plx_min, def_plx_max = 1.05, 2.15 #0.6, 2.6#
                 def_dist = 617
 
                 coord_display_html = f"""
@@ -1113,7 +1112,7 @@ class ClusterAppUI:
 
                     fig_r, ax_r = plt.subplots(figsize=(6, 4), facecolor='None', dpi=300, constrained_layout=True)
                     ax_r.scatter(df_plot["Iteration"], df_plot["Number of stars"], color='black', s=50, zorder=3)
-                    if cluster_preset == "NGC 6124 (example)" and st.session_state.get("calculated", True):
+                    if cluster_preset == "NGC 6124 (example)" and st.session_state.get("calculated", False):
                         ax_r.axvspan(4, 9, color='#FEBB81', alpha=0.5)
                         ax_r.text(x=4+(9-4)/2, y=500, s='optimal intervals',horizontalalignment='center', fontsize=14)
                     ax_r.set_xlabel("Iteration", fontsize=10)
