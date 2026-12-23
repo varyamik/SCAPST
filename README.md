@@ -29,7 +29,7 @@ For each cluster there is a range of intervals where the statistically determine
 ## Features
 
 - Choose a cluster; its position, proper motion and parallax are filled in automatically. NGC 6124 is preloaded as a worked example.
-- Choose the Gaia release: **DR3**, **EDR3** or **DR2**. ```diff - Waiting for Gaia DR4.```
+- Choose the Gaia release: **DR3**, **EDR3** or **DR2** ```(waiting for Gaia DR4)```.
 - Set proper-motion ($\mu_\alpha$, $\mu_\delta$) and parallax ($\varpi$) intervals, cluster radius, magnitude limit and maximum number of sources.
 - Live statistics for the current selection:
   - most probable $\mu_\alpha$, $\mu_\delta$, $\varpi$ (1-D kernel density estimate), with the corresponding tangential velocities and distance;
