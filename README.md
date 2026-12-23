@@ -2,12 +2,11 @@
 
 *(formerly SCAPST, "Star Cluster Astrometric Parameters Selection Tool")*
 
-**Live app: <https://scapst.streamlit.app/>** — open it in a browser, no installation needed.
-
 A web application for finding the **optimal astrometric intervals** (proper motion and parallax) for separating an open star cluster from the Galactic field, using Gaia data. It runs in the browser and is built with [Streamlit](https://streamlit.io).
 
-> The original desktop (Tkinter) program are described in:
-> V. O. Mikhnevich, A. F. Seleznev. *Method for selecting stars from Gaia EDR3 for statistical investigation of an open cluster.* Ural Federal University, 2022.
+**Live app: <https://scapst.streamlit.app/>** — open it in a browser, no installation needed.
+> **Note on the hosted version.** Apps on free Streamlit hosting go to sleep after a period of inactivity. If you see a "this app has gone to sleep" page, press the button to wake it up; it restarts in a few moments. The first Gaia query after that can take a few minutes.
+
 
 ![ESCAPIST: the start page with the NGC 6124 example](docs/images/app_overview.png)
 
@@ -17,8 +16,8 @@ A web application for finding the **optimal astrometric intervals** (proper moti
 
 *Cluster star count versus iteration for the NGC 6124 example. The shaded band marks the plateau, which is the optimal parameters interval (iterations 4–9).*
 
-> **Note on the hosted version.** Apps on free Streamlit hosting go to sleep after a period of inactivity. If you see a "this app has gone to sleep" page, press the button to wake it up; it restarts in a few moments. The first Gaia query after that can take a few minutes.
-
+> The original desktop (Tkinter) program are described in:
+> V. O. Mikhnevich, A. F. Seleznev. *Method for selecting stars from Gaia EDR3 for statistical investigation of an open cluster.* Ural Federal University, 2022.
 ---
 
 ## Why this tool exists
