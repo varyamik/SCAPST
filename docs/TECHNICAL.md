@@ -67,7 +67,7 @@ flowchart TD
 | `LinDens` | class | One-dimensional kernel density estimate on a regular grid (step 0.1), using a quartic kernel of half-width (delta=0.3); the grid node with the highest density gives the most probable value of a parameter |
 | `findcentres()` | function | Runs `LinDens` for  $\mu_\alpha$, $\mu_\delta$ and $\varpi$ and returns the three density maxima |
 | `fetch_dias_clusters()` | function (`st.cache_data`) | Downloads the Dias et al. (2021) catalogue from VizieR with local fallback |
-| `fetch_gaia_data_adql()` | function | Downloads the Gaia table for a single (`mag_min`, `mag_limit`] band and area with ESA &rarr ARI &rarr VizieR fallback; supports `raise_on_error` for slice accounting |
+| `fetch_gaia_data_adql()` | function | Downloads the Gaia table for a single (`mag_min`, `mag_limit`] band and area with ESA → ARI → VizieR fallback; supports `raise_on_error` for slice accounting |
 | `_build_mag_slices()` | function | Builds magnitude-band edges (`g_min`, `g_max`] up to `mag_limit` for sliced retrieval |
 | `fetch_gaia_data_sliced()` | function (`st.cache_data`) | Runs magnitude-sliced queries for *Unlimited* or high-row requests, deduplicates by `source_id`, and reports failed, cap-hit, and empty slices |
 | `get_tap_table_name()` | function | Maps the release choice to the ESA table name |
@@ -98,7 +98,7 @@ The Dias catalogue is read with `get_catalogs`; the code uses the first returned
 
 1. All widget values are collected into a dictionary `p`: centre (l, b), the six interval limits, radius, magnitude limit, maximum rows, ESA table name and cluster name. It is stored as `calc_params`.
 2. The app decides whether a new query is needed (section 6). If so, `fetch_gaia_data_sliced` (or `fetch_gaia_data_adql` for small bounded requests) is called inside an `st.status` box; otherwise the stored table `raw_gaia_df` is reused.
-3. In sliced mode, each (`g_min`, `g_max`] band is fetched with ESA &rarr ARI &rarr VizieR failover, concatenated, deduplicated on source_id, trimmed to any requested total cap, and checked for failed slices, cap hits, and empty 0-star bands.
+3. In sliced mode, each (`g_min`, `g_max`] band is fetched with ESA → ARI → VizieR failover, concatenated, deduplicated on source_id, trimmed to any requested total cap, and checked for failed slices, cap hits, and empty 0-star bands.
 4. The table is filtered locally by the three intervals (`pmra`, `pmdec`, `parallax` between their min and max, inclusive). The result is `df_sel`; its length is *Total number of stars in the area*.
 5. `findcentres` computes the density maxima of $\mu_\alpha$, $\mu_\delta$, $\varpi$ (section 7.2). Distance and tangential velocities are derived from them.
 6. The circle and ring counts are computed and the background-adjusted cluster count is obtained (section 7.3).
