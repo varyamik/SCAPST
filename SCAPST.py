@@ -345,13 +345,14 @@ def fetch_dias_clusters():
                 break
     return df_c
 
-@st.cache_data(show_spinner=False)
+# @st.cache_data(show_spinner=False)
 def fetch_gaia_data_adql(table_name, 
                          l_center, b_center, 
                          pmra_min, pmra_max, 
                          pmdec_min, pmdec_max, 
                          plx_min, plx_max, 
-                         radius_am, mag_limit, max_rows):
+                         radius_am, mag_limit, 
+                         max_rows, mag_min=None):
     
     unlimited = (max_rows == "Unlimited (it will take loooong...)")
     if unlimited:
@@ -359,7 +360,12 @@ def fetch_gaia_data_adql(table_name,
         st.warning(f"You chose \"Unlimited\". High risk of server timeout (Error 500) for dense sky regions.")
     else:
         top_str = f"TOP {max_rows}"
-        
+
+    if mag_min is not None:
+        mag_cond = f"phot_g_mean_mag > {mag_min} AND phot_g_mean_mag <= {mag_limit}"
+    else:
+        mag_cond = f"phot_g_mean_mag <= {mag_limit}"
+    
     r_deg = radius_am * 3 / 60.0
 
     # Half-width of the box in l, widened by 1/cos(b0) so that it covers the same
@@ -386,7 +392,7 @@ def fetch_gaia_data_adql(table_name,
     WHERE {l_cond} AND b BETWEEN {b_center-r_deg} and {b_center+r_deg}
     AND pmra BETWEEN {pmra_min} and {pmra_max} AND pmdec BETWEEN {pmdec_min} and {pmdec_max}
     AND parallax BETWEEN {plx_min} and {plx_max}
-    AND phot_g_mean_mag <= {mag_limit}
+    AND {mag_cond}
     """
     # Создаем виджет прогресс-бара внутри функции
     progress_bar = st.progress(0, text="Initializing query...")
@@ -475,7 +481,7 @@ def fetch_gaia_data_adql(table_name,
                         'pmRA': f"{pmra_min}..{pmra_max}",
                         'pmDE': f"{pmdec_min}..{pmdec_max}",
                         'Plx': f"{plx_min}..{plx_max}",
-                        'Gmag': f"<={mag_limit}",
+                        'Gmag': f"{mag_min}..{mag_limit}" if mag_min is not None else f"<={mag_limit}",
                     },
                     row_limit = -1 if unlimited else int(max_rows),
                 )
@@ -532,90 +538,90 @@ def fetch_gaia_data_adql(table_name,
         return None
 
 #===========================================================================================================================================================================================
-# def _build_mag_slices(mag_limit: float, edges=(12.0, 14.5, 16.0, 17.0, 17.5)):
-#     """Return [(mag_min_or_None, mag_max), ...] covering up to mag_limit."""
-#     cuts = [e for e in edges if e < mag_limit] + [float(mag_limit)]
-#     slices = [(None, cuts[0])]
-#     for lo, hi in zip(cuts[:-1], cuts[1:]):
-#         slices.append((lo, hi))
-#     return slices
+def _build_mag_slices(mag_limit: float, edges=(12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0)):
+    """Return [(mag_min_or_None, mag_max), ...] covering up to mag_limit."""
+    cuts = [e for e in edges if e < mag_limit] + [float(mag_limit)]
+    slices = [(None, cuts[0])]
+    for lo, hi in zip(cuts[:-1], cuts[1:]):
+        slices.append((lo, hi))
+    return slices
 
-# @st.cache_data(show_spinner=False)
-# def fetch_gaia_data_sliced(
-#     table_name,
-#     l_center, b_center,
-#     pmra_min, pmra_max,
-#     pmdec_min, pmdec_max,
-#     plx_min, plx_max,
-#     radius_am, mag_limit, max_rows,
-#     slice_cap=50_000,
-# ):
-#     unlimited = (max_rows == "Unlimited (it will take loooong...)")
-#     requested_cap = None if unlimited else int(max_rows)
+@st.cache_data(show_spinner=False)
+def fetch_gaia_data_sliced(
+    table_name,
+    l_center, b_center,
+    pmra_min, pmra_max,
+    pmdec_min, pmdec_max,
+    plx_min, plx_max,
+    radius_am, mag_limit, max_rows,
+    slice_cap=50_000,
+):
+    unlimited = (max_rows == "Unlimited (it will take loooong...)")
+    requested_cap = None if unlimited else int(max_rows)
 
-#     # Slice whenever Unlimited is selected OR the requested cap is above the 50k truncation point
-#     use_slicing = unlimited or (requested_cap is not None and requested_cap > 50_000)
-#     if not use_slicing:
-#         return fetch_gaia_data_adql(
-#             table_name, l_center, b_center,
-#             pmra_min, pmra_max, pmdec_min, pmdec_max, plx_min, plx_max,
-#             radius_am, mag_limit, max_rows,
-#         )
+    # Slice whenever Unlimited is selected OR the requested cap is above the 50k truncation point
+    use_slicing = unlimited or (requested_cap is not None and requested_cap > 50_000)
+    if not use_slicing:
+        return fetch_gaia_data_adql(
+            table_name, l_center, b_center,
+            pmra_min, pmra_max, pmdec_min, pmdec_max, plx_min, plx_max,
+            radius_am, mag_limit, max_rows,
+        )
 
-#     slices = _build_mag_slices(mag_limit)
-#     outer_bar = st.progress(0, text="Starting sliced Gaia query...")
+    slices = _build_mag_slices(mag_limit)
+    outer_bar = st.progress(0, text="Starting sliced Gaia query...")
 
-#     frames = []
-#     hit_cap_slices = []
+    frames = []
+    hit_cap_slices = []
 
-#     for idx, (g_min, g_max) in enumerate(slices, start=1):
-#         if requested_cap is not None and len(frames) > 0:
-#             remaining = requested_cap - sum(len(f) for f in frames)
-#             if remaining <= 0:
-#                 break
-#             per_slice_rows = min(slice_cap, remaining)
-#         else:
-#             per_slice_rows = slice_cap
+    for idx, (g_min, g_max) in enumerate(slices, start=1):
+        if requested_cap is not None and len(frames) > 0:
+            remaining = requested_cap - sum(len(f) for f in frames)
+            if remaining <= 0:
+                break
+            per_slice_rows = min(slice_cap, remaining)
+        else:
+            per_slice_rows = slice_cap
 
-#         label = f"G <= {g_max:.2f}" if g_min is None else f"{g_min:.2f} < G <= {g_max:.2f}"
-#         outer_bar.progress(int((idx - 1) / len(slices) * 90), text=f"Slice {idx}/{len(slices)} ({label})...")
+        label = f"G <= {g_max:.2f}" if g_min is None else f"{g_min:.2f} < G <= {g_max:.2f}"
+        outer_bar.progress(int((idx - 1) / len(slices) * 90), text=f"Slice {idx}/{len(slices)} ({label})...")
 
-#         df_slice = fetch_gaia_data_adql(
-#             table_name=table_name,
-#             l_center=l_center, b_center=b_center,
-#             pmra_min=pmra_min, pmra_max=pmra_max,
-#             pmdec_min=pmdec_min, pmdec_max=pmdec_max,
-#             plx_min=plx_min, plx_max=plx_max,
-#             radius_am=radius_am,
-#             mag_limit=g_max,
-#             max_rows=per_slice_rows,
-#             mag_min=g_min,
-#         )
+        df_slice = fetch_gaia_data_adql(
+            table_name=table_name,
+            l_center=l_center, b_center=b_center,
+            pmra_min=pmra_min, pmra_max=pmra_max,
+            pmdec_min=pmdec_min, pmdec_max=pmdec_max,
+            plx_min=plx_min, plx_max=plx_max,
+            radius_am=radius_am,
+            mag_limit=g_max,
+            max_rows=per_slice_rows,
+            mag_min=g_min,
+        )
 
-#         if df_slice is None or df_slice.empty:
-#             continue
+        if df_slice is None or df_slice.empty:
+            continue
 
-#         if len(df_slice) >= per_slice_rows or len(df_slice) == 50_000:
-#             hit_cap_slices.append((label, len(df_slice)))
+        if len(df_slice) >= per_slice_rows or len(df_slice) == 50_000:
+            hit_cap_slices.append((label, len(df_slice)))
 
-#         frames.append(df_slice)
+        frames.append(df_slice)
 
-#     if not frames:
-#         outer_bar.empty()
-#         return None
+    if not frames:
+        outer_bar.empty()
+        return None
 
-#     combined = pd.concat(frames, ignore_index=True)
-#     if "source_id" in combined.columns:
-#         combined = combined.drop_duplicates(subset=["source_id"]).reset_index(drop=True)
-#     if requested_cap is not None:
-#         combined = combined.iloc[:requested_cap].copy()
+    combined = pd.concat(frames, ignore_index=True)
+    if "source_id" in combined.columns:
+        combined = combined.drop_duplicates(subset=["source_id"]).reset_index(drop=True)
+    if requested_cap is not None:
+        combined = combined.iloc[:requested_cap].copy()
 
-#     if hit_cap_slices:
-#         details = ", ".join(f"{lbl}: {n:,}" for lbl, n in hit_cap_slices)
-#         st.warning(f"Some slices hit a cap ({details}); results may still be incomplete.")
+    if hit_cap_slices:
+        details = ", ".join(f"{lbl}: {n:,}" for lbl, n in hit_cap_slices)
+        st.warning(f"Some slices hit a cap ({details}); results may still be incomplete.")
 
-#     outer_bar.progress(100, text=f"Done! Combined {len(combined):,} unique sources.")
-#     return combined
+    outer_bar.progress(100, text=f"Done! Combined {len(combined):,} unique sources.")
+    return combined
 #===========================================================================================================================================================================================
 
 def get_tap_table_name(gaia_release_str):
@@ -639,7 +645,7 @@ def plot_cluster_diagrams(df_sel, df, radius_am, l_med, b_med):
     
     ax1 = fig1.add_subplot(1, 2, 1)
     if 'bp_rp' in df_sel.columns and len(df_sel) > 0:
-        plotting_diagramms(ax1, df_sel['bp_rp'], df_sel['phot_g_mean_mag'], r"$\mathbfit{BP - RP}$ [mag]", r"$\mathbfit{G}$ [mag]")
+        plotting_diagramms(ax1, df_sel['bp_rp'], df_sel['phot_g_mean_mag'], r"$\BP - RP$ [mag]", r"$G$ [mag]")
         ax1.set_box_aspect(1)
         ax1.invert_yaxis()
 
@@ -647,7 +653,7 @@ def plot_cluster_diagrams(df_sel, df, radius_am, l_med, b_med):
     if len(df) > 0:
         # unwrap l around the centre so that a field crossing l = 0/360 stays continuous
         l_plot = l_med + ((df_sel['l'] - l_med + 180.0) % 360.0 - 180.0)
-        plotting_diagramms(ax2, l_plot, df_sel['b'], r"$\mathbfit{l}$ [deg]", r"$\mathbfit{b}$ [deg]")
+        plotting_diagramms(ax2, l_plot, df_sel['b'], r"$l$ [deg]", r"$b$ [deg]")
         R_cl = radius_am
         if R_cl != ' ':
             cos_b0 = max(np.cos(np.radians(b_med)), 0.05)
@@ -661,15 +667,15 @@ def plot_cluster_diagrams(df_sel, df, radius_am, l_med, b_med):
     
     ax3 = fig2.add_subplot(1, 3, 1)
     if len(df_sel) > 0:
-        plotting_diagramms(ax3, df_sel['phot_g_mean_mag'], df_sel['pmra'], r"$\mathbfit{G}$ [mag]", r"$\mathbfit{\mu_\alpha}$ [mas/yr]")
+        plotting_diagramms(ax3, df_sel['phot_g_mean_mag'], df_sel['pmra'], r"$G$ [mag]", r"$\mu_\alpha$ [mas/yr]")
 
     ax4 = fig2.add_subplot(1, 3, 2)
     if len(df_sel) > 0:
-        plotting_diagramms(ax4, df_sel['phot_g_mean_mag'], df_sel['pmdec'], r"$\mathbfit{G}$ [mag]", r"$\mathbfit{\mu_\delta}$ [mas/yr]")
+        plotting_diagramms(ax4, df_sel['phot_g_mean_mag'], df_sel['pmdec'], r"$G$ [mag]", r"$\mu_\delta$ [mas/yr]")
 
     ax5 = fig2.add_subplot(1, 3, 3)
     if len(df_sel) > 0:
-        plotting_diagramms(ax5, df_sel['phot_g_mean_mag'], df_sel['parallax'], r"$\mathbfit{G}$ [mag]", r"$\mathbfit{\varpi}$ [mas]")
+        plotting_diagramms(ax5, df_sel['phot_g_mean_mag'], df_sel['parallax'], r"$G$ [mag]", r"$\varpi$ [mas]")
         
     plt.tight_layout()
     return fig1, fig2
@@ -709,7 +715,7 @@ class ClusterAppUI:
                 st.session_state.pop("fig_r", None)
                 st.session_state.pop("raw_gaia_df", None)
                 st.session_state.pop("last_queried_params", None)
-                fetch_gaia_data_adql.clear()
+                fetch_gaia_data_sliced.clear()
 
             cluster_preset = st.session_state["last_cluster"]
 
@@ -841,7 +847,7 @@ class ClusterAppUI:
                     with st.status("Executing TAP query...", expanded=True) as status:
                         st.write("Connecting to TAP server and running query... It may take a couple of minutes...")
                         
-                        df = fetch_gaia_data_adql(
+                        df = fetch_gaia_data_sliced(
                             table_name=p["selected_catalog_table"],
                             l_center=p["def_l"],
                             b_center=p["def_b"],
@@ -857,7 +863,7 @@ class ClusterAppUI:
                         )
 
                         if df is None or df.empty:
-                            fetch_gaia_data_adql.clear()
+                            fetch_gaia_data_sliced.clear()
                             status.update(label="Failed to retrieve data from TAP server", state="error", expanded=False)
                         elif df is not None and not df.empty:
                             st.write("Data successfully retrieved from TAP server.")
@@ -871,7 +877,7 @@ class ClusterAppUI:
                     if df is not None:
                         st.info("Using cached data from previous query (intervals are narrower or equal). No TAP request made.")
                     else:
-                        df = fetch_gaia_data_adql(
+                        df = fetch_gaia_data_sliced(
                             table_name=p["selected_catalog_table"],
                             l_center=p["def_l"],
                             b_center=p["def_b"],
@@ -886,7 +892,7 @@ class ClusterAppUI:
                             max_rows=p["max_rows"]
                         )
                         if df in None or df.empty:
-                            fetch_gaia_data_adql.clear()
+                            fetch_gaia_data_sliced.clear()
                         elif df is not None and not df.empty:
                             st.session_state["raw_gaia_df"] = df
                             st.session_state["last_queried_params"] = p
