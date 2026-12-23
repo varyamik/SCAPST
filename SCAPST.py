@@ -345,7 +345,7 @@ def fetch_dias_clusters():
                 break
     return df_c
 
-# @st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False)
 def fetch_gaia_data_adql(table_name, 
                          l_center, b_center, 
                          pmra_min, pmra_max, 
