@@ -1,5 +1,6 @@
 import streamlit as st
 from pathlib import Path
+import traceback
 import time
 import requests
 import pandas as pd
@@ -140,7 +141,23 @@ st.markdown("""
         background-color: #820041 !important;
     }
 
-    /* Кнопка Save table */
+    /* Кнопка Save Area table */
+    div.st-key-save_area_csv_btn button {
+        background-color: #00A150 !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+    div.st-key-save_area_csv_btn button p,
+    div.st-key-save_area_csv_btn button span {
+        color: #FFFFFF !important;
+        font-size: 18px !important;
+        font-weight: bold !important;
+    }
+    div.st-key-save_area_csv_btn button:hover {
+        background-color: #008240 !important;
+    }
+
+    /* Кнопка Save Iterations table */
     div.st-key-save_csv_btn button {
         background-color: #00A150 !important;
         border: none !important;
@@ -156,7 +173,7 @@ st.markdown("""
         background-color: #008240 !important;
     }
 
-    /* Кнопка Clear Table */
+    /* Кнопка Clear Iterations Table */
     div.st-key-clear_btn button {
         background-color: #A10051 !important;
         border: none !important;
@@ -532,9 +549,10 @@ def fetch_gaia_data_adql(table_name,
     except Exception as e:
         progress_bar.empty()
         st.error(f"ADQL Query Error (Large dataset timeout/SSL): {type(e).__name__}: {e!r}")
-        import traceback
         with st.expander("Technical details (copy this when reporting the problem)"):
             st.code(f"Query (ESA archive):\n{query}\n\n{traceback.format_exc()}")
+        if raise_on_error:
+            raise
         return None
 
 def _build_mag_slices(mag_limit: float, edges=(12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0)):
@@ -571,35 +589,48 @@ def fetch_gaia_data_sliced(
     outer_bar = st.progress(0, text="Starting sliced Gaia query...")
 
     frames = []
+    raw_rows_total = 0
+    empty_slices = []
+    failed_slices = []
     hit_cap_slices = []
 
     for idx, (g_min, g_max) in enumerate(slices, start=1):
-        if requested_cap is not None and len(frames) > 0:
-            remaining = requested_cap - sum(len(f) for f in frames)
-            if remaining <= 0:
-                break
-            per_slice_rows = min(slice_cap, remaining)
-        else:
-            per_slice_rows = slice_cap
+        if requested_cap is not None and raw_rows_total >= requested_cap:
+            break
+
+        per_slice_rows = (
+            slice_cap
+            if requested_cap is None
+            else min(slice_cap, requested_cap - raw_rows_total)
+        )
 
         label = f"G <= {g_max:.2f}" if g_min is None else f"{g_min:.2f} < G <= {g_max:.2f}"
         outer_bar.progress(int((idx - 1) / len(slices) * 90), text=f"Slice {idx}/{len(slices)} ({label})...")
 
-        df_slice = fetch_gaia_data_adql(
-            table_name=table_name,
-            l_center=l_center, b_center=b_center,
-            pmra_min=pmra_min, pmra_max=pmra_max,
-            pmdec_min=pmdec_min, pmdec_max=pmdec_max,
-            plx_min=plx_min, plx_max=plx_max,
-            radius_am=radius_am,
-            mag_limit=g_max,
-            max_rows=per_slice_rows,
-            mag_min=g_min,
-        )
-
-        if df_slice is None or df_slice.empty:
+        try:
+            df_slice = fetch_gaia_data_adql(
+                table_name=table_name,
+                l_center=l_center, b_center=b_center,
+                pmra_min=pmra_min, pmra_max=pmra_max,
+                pmdec_min=pmdec_min, pmdec_max=pmdec_max,
+                plx_min=plx_min, plx_max=plx_max,
+                radius_am=radius_am,
+                mag_limit=g_max,
+                max_rows=per_slice_rows,
+                mag_min=g_min,
+                raise_on_error=True,
+            )
+        except Exception as exc:
+            failed_slices.append((label, type(exc).__name__))
             continue
 
+        if df_slice is None or df_slice.empty:
+            empty_slices.append(label)
+            continue
+
+        n_slice = len(df_slice)
+        raw_rows_total += n_slice
+        
         if len(df_slice) >= per_slice_rows or len(df_slice) == 50_000:
             hit_cap_slices.append((label, len(df_slice)))
 
@@ -607,18 +638,27 @@ def fetch_gaia_data_sliced(
 
     if not frames:
         outer_bar.empty()
+        if failed_slices:
+            st.error(f"All magnitude slices failed: {', '.join(f'{l} ({err})' for l, err in failed_slices)}")
         return None
 
     combined = pd.concat(frames, ignore_index=True)
     if "source_id" in combined.columns:
         combined = combined.drop_duplicates(subset=["source_id"]).reset_index(drop=True)
+    
     if requested_cap is not None:
         combined = combined.iloc[:requested_cap].copy()
 
+    # Diagnostics
+    if failed_slices:
+        err_txt = ", ".join(f"{l} ({err})" for l, err in failed_slices)
+        st.warning(f"Missing data due to errors in slices: {err_txt}. Results may have gaps.")
     if hit_cap_slices:
-        details = ", ".join(f"{lbl}: {n:,}" for lbl, n in hit_cap_slices)
-        st.warning(f"Some slices hit a cap ({details}); results may still be incomplete.")
-
+        cap_txt = ", ".join(f"{l}: {n:,}" for l, n in hit_cap_slices)
+        st.warning(f"Some slices hit a cap ({cap_txt}); results may still be incomplete.")
+    if empty_slices:
+        st.caption(f"Empty slices (0 matching stars): {', '.join(empty_slices)}")
+        
     outer_bar.progress(100, text=f"Done! Combined {len(combined):,} unique sources.")
     return combined
 #===========================================================================================================================================================================================
@@ -1017,6 +1057,19 @@ class ClusterAppUI:
                     st.pyplot(res['fig2'], use_container_width=True)
                     plt.close(res['fig1'])
                     plt.close(res['fig2'])
+
+                raw_area_df = st.session_state.get("raw_gaia_df")
+                if raw_area_df is not None and not raw_area_df.empty:
+                    area_csv = raw_area_df.to_csv(index=False).encode("utf-8")
+                    cluster_slug = cluster_preset.split()[0]
+                    st.download_button(
+                        label=f"Download Area Table",
+                        data=area_csv,
+                        file_name=f"{cluster_slug}_area_table.csv",
+                        mime="text/csv",
+                        key="save_area_csv_btn",
+                        use_container_width=True,
+                    )
                 
             elif st.session_state.get("calculated", False) and st.session_state.get("results") is None:
                 st.warning("No data retrieved via ADQL.")
